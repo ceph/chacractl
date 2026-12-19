@@ -100,3 +100,8 @@ class Repo(object):
             url_part = set_raw
             url = os.path.join(self.base_url, url_part)
             self.post(url, '{"type": "raw"}')
+        else:
+            raise RuntimeError(
+                "Invalid repository operation. "
+                "Expected one of: %s" % ', '.join(self.options)
+            )
