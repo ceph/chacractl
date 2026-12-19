@@ -1,6 +1,7 @@
 import logging
 import sys
 import os
+from urllib.parse import urlsplit, urlunsplit, unquote
 try:
     from StringIO import StringIO
 except ImportError:
@@ -63,6 +64,68 @@ class Binary(object):
         if not url.endswith('/'):
             url = "%s/" % url
         return url
+    def build_delete_url(self, url_part):
+        """Build a canonical URL for deleting a binary."""
+        base = urlsplit(chacractl.config['url'])
+
+        if not base.scheme or not base.netloc:
+            raise ValueError('Invalid Chacra base URL.')
+
+        binaries_path = base.path.rstrip('/') + '/binaries'
+        supplied = urlsplit(url_part)
+
+        if supplied.query or supplied.fragment:
+            raise ValueError(
+                'Binary URL must not contain a query or fragment.'
+            )
+
+        decoded_path = unquote(supplied.path)
+
+        if '..' in decoded_path.split('/'):
+            raise ValueError('Invalid binary path.')
+
+        if supplied.scheme or supplied.netloc:
+            if (
+                supplied.scheme.lower() != base.scheme.lower()
+                or (supplied.hostname or '').lower()
+                != (base.hostname or '').lower()
+                or supplied.port != base.port
+                or supplied.username
+                or supplied.password
+            ):
+                raise ValueError(
+                    'URL does not match the configured Chacra server.'
+                )
+
+            if not supplied.path.startswith(binaries_path + '/'):
+                raise ValueError(
+                    'URL must point to the Chacra binaries endpoint.'
+                )
+
+            path = supplied.path
+
+        else:
+            path_part = supplied.path.lstrip('/')
+
+            if path_part.startswith('binaries/'):
+                path_part = path_part[len('binaries/'):]
+
+            if not path_part:
+                raise ValueError('Invalid binary path.')
+
+            path = binaries_path + '/' + path_part
+
+        if not path.endswith('/'):
+            path += '/'
+
+        return urlunsplit((
+            base.scheme,
+            base.netloc,
+            path,
+            '',
+            ''
+        ))
+
 
     def get_checksum(self, filepath):
         chsum = sha512()
@@ -200,8 +263,12 @@ class Binary(object):
                 self.post(url, filepath)
 
         elif self.parser.has('delete'):
-            if self.parser.get('delete') is None:
-                raise SystemExit('Specify a URL to delete a binary.')
-            url_part = self.sanitize_url(self.parser.get('delete'))
-            url = os.path.join(self.base_url, url_part)
+            delete_value = self.parser.get('delete')
+
+            if delete_value is None:
+                raise SystemExit(
+                    'Specify a URL to delete a binary.'
+                )
+
+            url = self.build_delete_url(delete_value)
             self.delete(url)
