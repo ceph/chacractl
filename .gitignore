@@ -26,3 +26,4 @@ pip-log.txt
 #Mr Developer
 .idea
 .mr.developer.cfg
+.venv/
